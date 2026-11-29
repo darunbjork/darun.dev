@@ -1,6 +1,7 @@
 // Brings the DB `projects` rows in line with portfolio-context.json
 // (ResearchBot live + 969 tests, Voxcript row, no devquiz-api live claim,
-// no links to the unowned darun.dev domain). Dry run by default; pass --apply to write.
+// no links to the unowned darun.dev domain, retired projects unpublished — never deleted).
+// Dry run by default; pass --apply to write. `retired` lists each retired row's published state.
 // Usage: pnpm --filter @darun/api projects:correct [-- --apply]
 import { PrismaClient } from "../src/generated/prisma/client.js"
 import { PrismaPg } from "@prisma/adapter-pg"
