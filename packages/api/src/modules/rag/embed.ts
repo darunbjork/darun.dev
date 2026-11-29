@@ -1,8 +1,9 @@
 import { GoogleGenAI } from "@google/genai"
 import { env } from "../../env.js"
 
-const MODEL = "gemini-embedding-001"
-const EXPECTED_DIM = 768
+export const EMBEDDING_MODEL = "gemini-embedding-001"
+export const EXPECTED_DIM = 768
+const MODEL = EMBEDDING_MODEL
 
 let cachedClient: GoogleGenAI | null = null
 

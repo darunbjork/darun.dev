@@ -6,6 +6,16 @@ export function createEmbeddingRepository(app: FastifyInstance) {
   const prisma = app.prisma
 
   return {
+    /** contentHash stored on the source's chunks; null if none (never ingested, or pre-hash rows). */
+    async currentHash(source: string): Promise<string | null> {
+      const rows = await prisma.$queryRawUnsafe<{ hash: string | null }[]>(
+        `SELECT DISTINCT metadata->>'contentHash' AS hash FROM portfolio_embeddings WHERE source = $1`,
+        source
+      )
+      // ! mixed or missing hashes mean a partial/legacy source: treat as unknown → re-embed
+      return rows.length === 1 ? (rows[0]!.hash ?? null) : null
+    },
+
     async deleteBySource(source: string): Promise<number> {
       const result = await prisma.portfolioEmbedding.deleteMany({
         where: { source },

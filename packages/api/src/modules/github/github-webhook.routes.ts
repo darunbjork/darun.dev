@@ -78,6 +78,7 @@ const githubWebhookRoutes: FastifyPluginAsync = async (
         const result = await service.handlePush(
           request.body as {
             ref?: string
+            deleted?: boolean
             repository?: { default_branch?: string; full_name?: string }
           }
         )

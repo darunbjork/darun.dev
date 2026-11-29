@@ -1,5 +1,5 @@
-const CHUNK_SIZE = 2000
-const OVERLAP = 200
+export const CHUNK_SIZE = 2000
+export const OVERLAP = 200
 
 export type ChunkMeta = {
   source: string
@@ -9,6 +9,8 @@ export type ChunkMeta = {
   // ! when the content itself was last changed (README commit, CV/project updatedAt);
   // ! the chat prompt shows it so the model can prefer the newest source
   contentDate?: string
+  // ! sha256 of the source text + embedding settings; unchanged → ingest skips Gemini
+  contentHash?: string
 }
 
 export type TextChunk = {
