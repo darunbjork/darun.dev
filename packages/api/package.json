@@ -12,6 +12,7 @@
     "seed:cv": "tsx scripts/seed-cv.ts",
     "ingest:all": "tsx scripts/ingest-all.ts",
     "rag:report": "tsx scripts/rag-report.ts",
+    "rag:orphans": "tsx scripts/rag-orphans.ts",
     "projects:correct": "tsx scripts/apply-project-corrections.ts",
     "type-check": "tsc --noEmit",
     "lint": "eslint src --ext .ts || true",
