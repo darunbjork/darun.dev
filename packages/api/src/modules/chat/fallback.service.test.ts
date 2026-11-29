@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, it, expect } from "vitest"
 import { getFallbackReply } from "./fallback.service.js"
+import { parseTech } from "./tech-stack.js"
 
 const site = {
   aboutSubtitle: "Full-stack AI engineer · Stockholm · Open to roles",
@@ -104,5 +105,58 @@ describe("retired darun-dev-portfolio project", () => {
   it("is not referenced by the fallback code", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fallback.service.ts"), "utf-8")
     expect(source).not.toContain("darun-dev-portfolio")
+  })
+})
+
+describe("'about this site' fallback", () => {
+  const dir = dirname(fileURLToPath(import.meta.url))
+  // the context as chat.service builds it: repos + stack come through parseTech
+  const raw = JSON.parse(readFileSync(join(dir, "portfolio-context.json"), "utf-8")) as Record<string, unknown>
+  const shipped = { ...raw, ...parseTech(raw) } as Parameters<typeof getFallbackReply>[1]
+
+  it.each(["Tell me about darun.dev", "How was this site built?", "What is this portfolio platform?", "what's darun-dev?"])(
+    "answers %j from the darun.dev registry entry",
+    (q) => {
+      const reply = getFallbackReply(q, shipped)?.reply ?? ""
+      expect(reply).toContain("https://github.com/darunbjork/darun.dev")
+      expect(reply).toContain("https://darun-dev.pages.dev")
+      expect(reply).toMatch(/shipped/i)
+      for (const tech of ["Fastify", "pgvector", "React", "Fly.io"]) expect(reply).toContain(tech)
+    }
+  )
+
+  it("lists only technologies the darun.dev repo proves", () => {
+    const reply = getFallbackReply("Tell me about this site", shipped)?.reply ?? ""
+    // proven by other repos only
+    for (const other of ["whisper.cpp", "Kafka", "MQTT"]) expect(reply).not.toContain(other)
+  })
+
+  it("does not fire on words that merely start with 'dev'", () => {
+    const reply = getFallbackReply("What does darun develop?", shipped)?.reply ?? ""
+    expect(reply).not.toContain("https://github.com/darunbjork/darun.dev")
+  })
+
+  it("falls through when the registry has no darun.dev entry", () => {
+    const reply = getFallbackReply("Tell me about this site", { ...shipped, repos: {} } as typeof shipped)?.reply ?? ""
+    expect(reply).not.toContain("https://github.com/darunbjork/darun.dev")
+  })
+})
+
+describe("location fallback matches whole words", () => {
+  const dir = dirname(fileURLToPath(import.meta.url))
+  const ctx = JSON.parse(readFileSync(join(dir, "portfolio-context.json"), "utf-8")) as Parameters<typeof getFallbackReply>[1]
+
+  const locationAnswer = (ctx as { faqs: { q: string; a: string }[] }).faqs.find((f) => f.q.toLowerCase().includes("based"))!.a
+
+  it("still answers location questions with the location FAQ", () => {
+    for (const q of ["Where are you located?", "Which city are you based in?", "Var bor du, vilken ort?"]) {
+      expect(getFallbackReply(q, ctx)?.reply, q).toContain(locationAnswer)
+    }
+  })
+
+  it("does not answer location for words that only contain a keyword ('portfolio' ⊃ 'ort')", () => {
+    for (const q of ["Where can I see your portfolio?", "Where do you report bugs?", "Where did you deliver this?"]) {
+      expect(getFallbackReply(q, ctx)?.reply ?? "", q).not.toContain(locationAnswer)
+    }
   })
 })
