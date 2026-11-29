@@ -41,6 +41,10 @@ ENV PORT=8080
 
 COPY --from=builder /app/deploy ./
 
+# ! Run as the image's unprivileged `node` user: the app (CMD) and Fly's release_command
+# ! both use this. /app stays root-owned, so the process can read but not modify its code.
+USER node
+
 EXPOSE 8080
 
 CMD ["node", "dist/app.js"]
