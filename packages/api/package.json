@@ -14,6 +14,7 @@
     "rag:report": "tsx scripts/rag-report.ts",
     "rag:orphans": "tsx scripts/rag-orphans.ts",
     "projects:correct": "tsx scripts/apply-project-corrections.ts",
+    "webhooks:sync": "tsx scripts/github-webhooks.ts",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
