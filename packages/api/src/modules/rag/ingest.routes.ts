@@ -1,21 +1,15 @@
 import type { FastifyInstance } from "fastify"
 import { createIngestService } from "./ingest.service.js"
-import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ok } from "../../utils/response.js"
-import { env } from "../../env.js"
 import { ValidationError } from "../../utils/errors.js"
 
 export async function ingestRoutes(fastify: FastifyInstance): Promise<void> {
   const ingest = createIngestService(fastify)
 
-  // ! Match the CSRF pattern used by other admin POST routes
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (_request: unknown, _reply: unknown, done: (err?: Error | null) => void) =>
-          done()
-
-  const adminOnly = { preHandler: [authGuard, csrfPreHandler] }
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
+  const adminOnly = { preHandler: adminMutation }
 
   fastify.post(
     "/api/v1/admin/rag/ingest/cv",

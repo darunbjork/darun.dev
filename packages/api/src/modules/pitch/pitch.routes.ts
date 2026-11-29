@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply } from "fastify"
-import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ok } from "../../utils/response.js"
-import { env } from "../../env.js"
 import { PitchService } from "./pitch.service.js"
 
 const pitchRoutes: FastifyPluginAsync = async (
@@ -9,21 +8,12 @@ const pitchRoutes: FastifyPluginAsync = async (
 ): Promise<void> => {
   const service = new PitchService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (
-          _request: unknown,
-          _reply: unknown,
-          done: (err?: Error | null) => void,
-        ): void => {
-          done()
-        }
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.post<{ Body: { jdText: string } }>(
     "/api/v1/admin/pitch/generate",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
       schema: {
         body: {

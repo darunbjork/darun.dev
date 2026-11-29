@@ -1,20 +1,16 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { ChatService } from "./chat.service.js"
 import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ok } from "../../utils/response.js"
-import { env } from "../../env.js"
 
 const chatAdminRoutes: FastifyPluginAsync = async (
   fastify: FastifyInstance
 ) => {
   const chatService = new ChatService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (_req: unknown, _res: unknown, done: (err?: Error | null) => void) =>
-          done()
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.get<{ Querystring: { userType?: string } }>(
     "/api/v1/admin/chat/sessions",
     {
@@ -75,7 +71,7 @@ const chatAdminRoutes: FastifyPluginAsync = async (
   fastify.post(
     "/api/v1/admin/chat/context/reload",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
     },
     async (request, reply) => {

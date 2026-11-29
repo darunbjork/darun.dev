@@ -1,9 +1,8 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { MediaService } from "./media.service.js"
-import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ok } from "../../utils/response.js"
 import { ValidationError } from "../../utils/errors.js"
-import { env } from "../../env.js"
 
 const envelopeSchema = {
   type: "object",
@@ -18,17 +17,14 @@ const envelopeSchema = {
 const mediaRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   const mediaService = new MediaService(fastify)
   
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (_request: unknown, _reply: unknown, done: (err?: Error | null) => void) => done()
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.post<{
     Params: { id: string }
   }>(
     "/api/v1/admin/projects/:id/images",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 3, timeWindow: "1 minute" } },
       schema: {
         params: {
@@ -66,7 +62,7 @@ const mediaRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   }>(
     "/api/v1/admin/projects/:id/images/:imageId",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
       schema: {
         params: {
@@ -97,7 +93,7 @@ const mediaRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   }>(
     "/api/v1/admin/projects/:id/images/reorder",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
       schema: {
         params: {

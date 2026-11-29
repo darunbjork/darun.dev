@@ -2,20 +2,16 @@ import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { GithubService } from "./github.service.js"
 import { GithubImportService } from "./github.import.service.js"
 import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ValidationError } from "../../utils/errors.js"
 import { ok } from "../../utils/response.js"
-import { env } from "../../env.js"
 
 const githubRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   const service = new GithubService(fastify)
   const importer = new GithubImportService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (_request: unknown, _reply: unknown, done: (err?: Error | null) => void) =>
-          done()
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   // ─── Public ──────────────────────────────────────────────
   fastify.get(
     "/api/v1/github/profile",
@@ -85,7 +81,7 @@ const githubRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   fastify.post(
     "/api/v1/admin/github/import",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
     },
     async (request, reply) => {

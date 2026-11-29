@@ -4,7 +4,7 @@ import { SITE_CONTENT_LIMITS } from "@darun/shared-types"
 import { SiteService } from "./site.service.js"
 import { ok } from "../../utils/response.js"
 import { authGuard } from "../../middleware/auth.guard.js"
-import { env } from "../../env.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 
 const L = SITE_CONTENT_LIMITS
 
@@ -64,17 +64,8 @@ const siteContentBodySchema = {
 const siteRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   const service = new SiteService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (
-          _request: unknown,
-          _reply: unknown,
-          done: (err?: Error | null) => void
-        ) => {
-          done()
-        }
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.get(
     "/api/v1/site/content",
     {
@@ -100,7 +91,7 @@ const siteRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   fastify.put<{ Body: SiteContentData }>(
     "/api/v1/admin/site/content",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
       schema: { body: siteContentBodySchema },
     },
