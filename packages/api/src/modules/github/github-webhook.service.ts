@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify"
 import { env } from "../../env.js"
 import { CacheKey } from "../../utils/cache.js"
 import { createIngestService } from "../rag/ingest.service.js"
+import { isRegisteredRepo, loadRepoRegistry } from "../rag/registry.js"
 
 export class GithubWebhookService {
   constructor(private readonly fastify: FastifyInstance) {}
@@ -46,6 +47,12 @@ export class GithubWebhookService {
     const fullName = this.fullNameFromPayload(payload)
     if (!fullName) {
       return { ingested: false, reason: "missing_repo" }
+    }
+
+    // ! Pushes reach this for every repo on the account; only registered repos are embedded
+    if (!isRegisteredRepo(fullName, loadRepoRegistry())) {
+      this.fastify.log.info({ fullName }, "webhook repo not in registry, skipping ingest")
+      return { ingested: false, fullName, reason: "repo_not_registered" }
     }
 
     if (!this.isAllowedRepo(fullName)) {

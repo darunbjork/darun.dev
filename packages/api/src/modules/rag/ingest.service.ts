@@ -3,30 +3,18 @@ import { env } from "../../env.js"
 import { chunkText } from "./chunk.js"
 import { embedTexts } from "./embed.js"
 import { createEmbeddingRepository } from "./embedding.repository.js"
+import {
+  isRegisteredProject,
+  isRegisteredRepo,
+  loadRepoRegistry,
+  selectIngestTargets,
+  type RepoRegistry,
+} from "./registry.js"
 
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v)
     ? v.filter((x): x is string => typeof x === "string")
     : []
-}
-
-function parseGithubFullName(repoUrl: string | null | undefined): string | null {
-  if (repoUrl === null || repoUrl === undefined || repoUrl.length === 0) {
-    return null
-  }
-
-  const clean = repoUrl.trim().replace(/\.git\/?$/i, "")
-
-  try {
-    const url = new URL(clean)
-    if (url.hostname.toLowerCase() !== "github.com") return null
-    const path = url.pathname.replace(/^\/+/, "").replace(/\/+$/, "")
-    return path.length > 0 ? path : null
-  } catch {
-    const normalized = clean.replace(/^https?:\/\/github\.com\//i, "")
-    const trimmed = normalized.replace(/\/+$/, "")
-    return trimmed.includes("/") ? trimmed : null
-  }
 }
 
 function isoDay(d: Date): string {
@@ -53,9 +41,22 @@ async function readmeCommitDate(
   }
 }
 
-export function createIngestService(app: FastifyInstance) {
+// ! Only repos/projects in the portfolio-context.json registry may be embedded,
+// ! so a stray DB project row or a push to any other repo never reaches the chatbot.
+function notRegistered(what: string): Error {
+  return Object.assign(
+    new Error(`${what} is not in the portfolio-context.json repos registry`),
+    { statusCode: 422 }
+  )
+}
+
+export function createIngestService(
+  app: FastifyInstance,
+  opts: { registry?: RepoRegistry } = {}
+) {
   const prisma = app.prisma
   const repo = createEmbeddingRepository(app)
+  const registry = opts.registry ?? loadRepoRegistry()
 
   async function ingestCv(): Promise<{ source: string; deleted: number; inserted: number }> {
     const cv = await prisma.cvDocument.findFirst({
@@ -83,6 +84,8 @@ export function createIngestService(app: FastifyInstance) {
   async function ingestProject(
     slug: string
   ): Promise<{ source: string; slug: string; deleted: number; inserted: number }> {
+    if (!isRegisteredProject(slug, registry)) throw notRegistered(`Project "${slug}"`)
+
     const project = await prisma.project.findUnique({
       where: { slug },
     })
@@ -126,6 +129,7 @@ export function createIngestService(app: FastifyInstance) {
         statusCode: 400,
       })
     }
+    if (!isRegisteredRepo(fullName, registry)) throw notRegistered(`Repo "${fullName}"`)
 
     const headers: Record<string, string> = {
       "User-Agent": "darun.dev-portfolio",
@@ -183,6 +187,11 @@ export function createIngestService(app: FastifyInstance) {
       where: { published: true },
       select: { slug: true, repoUrl: true },
     })
+    const targets = selectIngestTargets(projects, registry)
+    const skipped = projects.filter((p) => !targets.projectSlugs.includes(p.slug)).map((p) => p.slug)
+    if (skipped.length > 0) {
+      app.log.info({ skipped }, "Published projects not in the repos registry — not embedded")
+    }
 
     const projectResults: {
       source: string
@@ -191,11 +200,11 @@ export function createIngestService(app: FastifyInstance) {
       inserted: number
     }[] = []
 
-    for (const project of projects) {
+    for (const slug of targets.projectSlugs) {
       try {
-        projectResults.push(await ingestProject(project.slug))
+        projectResults.push(await ingestProject(slug))
       } catch (err) {
-        app.log.warn({ err, slug: project.slug }, "Project ingest failed, skipping")
+        app.log.warn({ err, slug }, "Project ingest failed, skipping")
       }
     }
 
@@ -206,10 +215,7 @@ export function createIngestService(app: FastifyInstance) {
       inserted: number
     }[] = []
 
-    for (const project of projects) {
-      const fullName = parseGithubFullName(project.repoUrl)
-      if (fullName === null) continue
-
+    for (const fullName of targets.readmeFullNames) {
       try {
         readmeResults.push(await ingestReadme(fullName))
       } catch (err) {
