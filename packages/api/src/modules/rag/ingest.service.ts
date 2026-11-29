@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { env } from "../../env.js"
-import { chunkText } from "./chunk.js"
+import { chunkText, type ChunkMeta } from "./chunk.js"
+import { contentHash } from "./content-hash.js"
 import { embedTexts } from "./embed.js"
 import { createEmbeddingRepository } from "./embedding.repository.js"
 import {
@@ -58,7 +59,24 @@ export function createIngestService(
   const repo = createEmbeddingRepository(app)
   const registry = opts.registry ?? loadRepoRegistry()
 
-  async function ingestCv(): Promise<{ source: string; deleted: number; inserted: number }> {
+  type EmbedResult = { deleted: number; inserted: number; unchanged: boolean }
+
+  // ! The one path from text to embeddings: skips Gemini when the text is unchanged
+  async function embedSource(
+    source: string,
+    text: string,
+    extra: Partial<Omit<ChunkMeta, "source" | "ingestedAt" | "contentHash">>
+  ): Promise<EmbedResult> {
+    const hash = contentHash(text)
+    if ((await repo.currentHash(source)) === hash) {
+      return { deleted: 0, inserted: 0, unchanged: true }
+    }
+    const chunks = chunkText(text, source, { ...extra, contentHash: hash })
+    const vectors = await embedTexts(chunks.map((c) => c.content))
+    return { ...(await repo.replaceSource(source, chunks, vectors)), unchanged: false }
+  }
+
+  async function ingestCv(): Promise<{ source: string; deleted: number; inserted: number; unchanged: boolean }> {
     const cv = await prisma.cvDocument.findFirst({
       where: { isActive: true },
       orderBy: { version: "desc" },
@@ -72,18 +90,16 @@ export function createIngestService(
     }
 
     const source = "cv"
-    const chunks = chunkText(cv.content, source, {
+    const result = await embedSource(source, cv.content, {
       section: "cv",
       contentDate: isoDay(cv.updatedAt),
     })
-    const vectors = await embedTexts(chunks.map((c) => c.content))
-    const result = await repo.replaceSource(source, chunks, vectors)
     return { source, ...result }
   }
 
   async function ingestProject(
     slug: string
-  ): Promise<{ source: string; slug: string; deleted: number; inserted: number }> {
+  ): Promise<{ source: string; slug: string; deleted: number; inserted: number; unchanged: boolean }> {
     if (!isRegisteredProject(slug, registry)) throw notRegistered(`Project "${slug}"`)
 
     const project = await prisma.project.findUnique({
@@ -109,19 +125,17 @@ export function createIngestService(
     ].filter((part): part is string => typeof part === "string" && part.trim().length > 0)
 
     const source = `project:${slug}`
-    const chunks = chunkText(parts.join("\n\n"), source, {
+    const result = await embedSource(source, parts.join("\n\n"), {
       section: "project",
       slug,
       contentDate: isoDay(project.updatedAt),
     })
-    const vectors = await embedTexts(chunks.map((c) => c.content))
-    const result = await repo.replaceSource(source, chunks, vectors)
     return { source, slug, ...result }
   }
 
   async function ingestReadme(
     fullName: string
-  ): Promise<{ source: string; fullName: string; deleted: number; inserted: number }> {
+  ): Promise<{ source: string; fullName: string; deleted: number; inserted: number; unchanged: boolean }> {
     const [owner, repoName] = fullName.split("/")
 
     if (owner === undefined || repoName === undefined || owner.length === 0 || repoName.length === 0) {
@@ -166,20 +180,18 @@ export function createIngestService(
     const contentDate =
       (await readmeCommitDate(owner, repoName, headers)) ?? isoDay(new Date())
     const source = `readme:${fullName}`
-    const chunks = chunkText(readme, source, {
+    const result = await embedSource(source, readme, {
       section: "readme",
       slug: fullName,
       contentDate,
     })
-    const vectors = await embedTexts(chunks.map((c) => c.content))
-    const result = await repo.replaceSource(source, chunks, vectors)
     return { source, fullName, ...result }
   }
 
   async function ingestAll(): Promise<{
-    cv: { source: string; deleted: number; inserted: number }
-    project: { source: string; slug: string; deleted: number; inserted: number }[]
-    readme: { source: string; fullName: string; deleted: number; inserted: number }[]
+    cv: { source: string; deleted: number; inserted: number; unchanged: boolean }
+    project: { source: string; slug: string; deleted: number; inserted: number; unchanged: boolean }[]
+    readme: { source: string; fullName: string; deleted: number; inserted: number; unchanged: boolean }[]
   }> {
     const cvResult = await ingestCv()
 
@@ -198,6 +210,7 @@ export function createIngestService(
       slug: string
       deleted: number
       inserted: number
+      unchanged: boolean
     }[] = []
 
     for (const slug of targets.projectSlugs) {
@@ -213,6 +226,7 @@ export function createIngestService(
       fullName: string
       deleted: number
       inserted: number
+      unchanged: boolean
     }[] = []
 
     for (const fullName of targets.readmeFullNames) {
