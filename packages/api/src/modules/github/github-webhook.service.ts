@@ -7,13 +7,15 @@ import { isRegisteredRepo, loadRepoRegistry } from "../rag/registry.js"
 export class GithubWebhookService {
   constructor(private readonly fastify: FastifyInstance) {}
 
+  /** Only a push to the repo's own default branch counts — never other branches or tags. */
   isDefaultBranchPush(payload: {
     ref?: string
     repository?: { default_branch?: string; full_name?: string }
   }): boolean {
-    const ref = payload.ref ?? ""
-    const defaultBranch = payload.repository?.default_branch ?? "main"
-    return ref === `refs/heads/${defaultBranch}`
+    const defaultBranch = payload.repository?.default_branch
+    // ! no default_branch in the payload → unknown; do not guess "main"
+    if (typeof defaultBranch !== "string" || defaultBranch.length === 0) return false
+    return payload.ref === `refs/heads/${defaultBranch}`
   }
 
   fullNameFromPayload(payload: {
@@ -32,6 +34,7 @@ export class GithubWebhookService {
 
   async handlePush(payload: {
     ref?: string
+    deleted?: boolean
     repository?: { default_branch?: string; full_name?: string }
   }): Promise<{
     ingested: boolean
@@ -39,9 +42,13 @@ export class GithubWebhookService {
     reason?: string
     deleted?: number
     inserted?: number
+    unchanged?: boolean
   }> {
     if (!this.isDefaultBranchPush(payload)) {
       return { ingested: false, reason: "not_default_branch" }
+    }
+    if (payload.deleted === true) {
+      return { ingested: false, reason: "branch_deleted" }
     }
 
     const fullName = this.fullNameFromPayload(payload)
@@ -73,6 +80,7 @@ export class GithubWebhookService {
       fullName,
       deleted: result.deleted,
       inserted: result.inserted,
+      unchanged: result.unchanged,
     }
   }
 }
