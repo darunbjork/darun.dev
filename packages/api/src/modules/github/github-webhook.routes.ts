@@ -3,6 +3,7 @@ import { Webhooks } from "@octokit/webhooks"
 import { env } from "../../env.js"
 import { ok, fail } from "../../utils/response.js"
 import { GithubWebhookService } from "./github-webhook.service.js"
+import { webhookOutcome } from "./webhook-outcome.js"
 
 const githubWebhookRoutes: FastifyPluginAsync = async (
   fastify: FastifyInstance
@@ -58,14 +59,27 @@ const githubWebhookRoutes: FastifyPluginAsync = async (
 
       const event = request.headers["x-github-event"]
       const delivery = request.headers["x-github-delivery"]
+      const body = (request.body ?? {}) as {
+        ref?: string
+        deleted?: boolean
+        repository?: { default_branch?: string; full_name?: string }
+      }
+      // ! one line per handled delivery: {event, repo, branch, action, reason} only
+      const logOutcome = (result: Parameters<typeof webhookOutcome>[2]) =>
+        request.log.info(
+          { webhook: webhookOutcome(typeof event === "string" ? event : "unknown", body, result), delivery },
+          "github webhook handled"
+        )
 
       if (event === "ping") {
+        logOutcome(null)
         return reply
           .status(200)
           .send(ok({ pong: true }, request.correlationId))
       }
 
       if (event !== "push") {
+        logOutcome(null)
         return reply.status(202).send(
           ok(
             { received: true, ignored: true, event },
@@ -75,23 +89,12 @@ const githubWebhookRoutes: FastifyPluginAsync = async (
       }
 
       try {
-        const result = await service.handlePush(
-          request.body as {
-            ref?: string
-            deleted?: boolean
-            repository?: { default_branch?: string; full_name?: string }
-          }
-        )
-
-        request.log.info({
-          event: "github_webhook_push",
-          delivery,
-          ...result,
-        })
-
+        const result = await service.handlePush(body)
+        logOutcome(result)
         return reply.status(202).send(ok(result, request.correlationId))
       } catch (err) {
         request.log.error({ err, delivery }, "webhook ingest failed")
+        logOutcome("error")
         return reply.status(202).send(
           ok(
             { ingested: false, reason: "ingest_error" },

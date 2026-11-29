@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest"
+import { adminMutation } from "../../__tests__/helpers/admin-request.js"
 import { buildApp } from "../../app.js"
 import type { FastifyInstance } from "fastify"
 import jwt from "jsonwebtoken"
@@ -28,16 +29,19 @@ describe("POST /api/v1/admin/projects/:id/images", () => {
   })
 
   it("returns 400 when no file is attached", async () => {
+    const auth = await adminMutation(app, adminToken)
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/admin/projects/fake-id/images",
-      cookies: { token: adminToken },
+      cookies: auth.cookies,
       headers: {
+        ...auth.headers,
         "content-type": "multipart/form-data; boundary=----test",
       },
       payload: "------test--",
     })
-    expect([400, 403, 404]).toContain(response.statusCode)
+    // ! past auth and CSRF: a 403 here would mean the token was rejected
+    expect([400, 404]).toContain(response.statusCode)
   })
 })
 

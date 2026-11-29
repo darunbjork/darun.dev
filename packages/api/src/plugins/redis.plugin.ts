@@ -13,6 +13,7 @@ const redisPlugin: FastifyPluginAsync = async (fastify) => {
   const redis = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: 3,
     lazyConnect: true,
+    ...(env.REDIS_KEY_PREFIX ? { keyPrefix: env.REDIS_KEY_PREFIX } : {}),
   })
 
   await redis.connect()

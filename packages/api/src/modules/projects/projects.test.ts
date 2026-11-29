@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach } from "vitest"
+import { adminMutation } from "../../__tests__/helpers/admin-request.js"
 import { buildApp } from "../../app.js"
 import type { FastifyInstance } from "fastify"
 import jwt from "jsonwebtoken"
@@ -50,7 +51,7 @@ describe("POST /api/v1/admin/projects", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/admin/projects",
-      cookies: { token: adminToken },
+      ...(await adminMutation(app, adminToken)),
       payload: {
         slug: "test-project-one",
         title: "Test Project",
@@ -69,7 +70,7 @@ describe("POST /api/v1/admin/projects", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/admin/projects",
-      cookies: { token: adminToken },
+      ...(await adminMutation(app, adminToken)),
       payload: { slug: "Invalid Slug!", title: "Test" },
     })
 

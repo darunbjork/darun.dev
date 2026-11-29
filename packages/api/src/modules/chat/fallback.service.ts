@@ -17,7 +17,8 @@ type ContextData = {
     portfolio?: string
     education?: { school?: string; track?: string; note?: string }
   }
-  stack?: Record<string, Array<{ name: string }>>
+  stack?: Record<string, Array<{ name: string; provenBy?: Array<{ repo: string }> }>>
+  repos?: Record<string, { url: string; status: string }>
   projects?: Array<{
     slug: string
     title: string
@@ -44,6 +45,39 @@ function normalize(text: string): string {
 
 function includesAny(normalized: string, keywords: string[]): boolean {
   return keywords.some((k) => normalized.includes(k))
+}
+
+const SITE_REPO = "darun.dev"
+// ! "darun.dev" normalizes to "darun dev"; the word boundary keeps "darun develops" out
+const SITE_QUESTION = /\bdarun[ -]dev\b|\bthis (site|website|portfolio)\b|\bportfolio platform\b/
+
+/** "About this site", built only from the registry entry and the stack it proves. */
+function siteReply(context: ContextData): string | null {
+  const repo = context.repos?.[SITE_REPO]
+  if (repo === undefined) return null
+
+  const proven = Object.entries(context.stack ?? {})
+    .map(([category, techs]) => {
+      const names = techs.filter((t) => t.provenBy?.some((p) => p.repo === SITE_REPO)).map((t) => t.name)
+      const label = category === "ai" ? "AI" : `${category[0]!.toUpperCase()}${category.slice(1)}`
+      return names.length > 0 ? `- ${label}: ${names.join(", ")}` : null
+    })
+    .filter((line): line is string => line !== null)
+
+  return [
+    `This site is darun.dev, Darun's portfolio platform (${repo.status}).`,
+    context.profile?.portfolio ? `Live: ${context.profile.portfolio}` : null,
+    `Code: ${repo.url}`,
+    ...(proven.length > 0 ? ["Built with (each proven in the repo):", ...proven] : []),
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n")
+}
+
+/** Whole words or phrases only: normalized text is space-separated, so pad and match. */
+function includesWord(normalized: string, keywords: string[]): boolean {
+  const padded = ` ${normalized} `
+  return keywords.some((k) => padded.includes(` ${k} `))
 }
 
 function fallbackOutput(reply: string): GeminiStructuredOutput {
@@ -193,8 +227,9 @@ export function getFallbackReply(
     )
   }
 
+  // ! whole words: as substrings "ort" matched "portfolio" and "live" matched "deliver"
   if (
-    includesAny(normalized, [
+    includesWord(normalized, [
       "where based",
       "based in",
       "location",
@@ -205,7 +240,7 @@ export function getFallbackReply(
       "stad",
       "ort",
     ]) &&
-    includesAny(normalized, ["where", "based", "location", "live", "stockholm", "stad", "ort", "från"])
+    includesWord(normalized, ["where", "based", "location", "live", "stockholm", "stad", "ort", "från"])
   ) {
     const faq = context.faqs?.find((f) => f.q.toLowerCase().includes("based"))
     return fallbackOutput(
@@ -291,6 +326,11 @@ export function getFallbackReply(
 
   if (includesAny(normalized, ["cleannation", "clean nation", "microservices", "kafka"])) {
     const reply = projectReply(context, "cleannation")
+    if (reply) return fallbackOutput(reply)
+  }
+
+  if (SITE_QUESTION.test(normalized)) {
+    const reply = siteReply(context)
     if (reply) return fallbackOutput(reply)
   }
 

@@ -1,21 +1,18 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { ProjectsService } from "./projects.service.js"
 import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ok } from "../../utils/response.js"
 import type {
   CreateProjectInput,
   UpdateProjectInput,
 } from "@darun/shared-types"
-import { env } from "../../env.js"
 
 const projectsRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   const service = new ProjectsService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (_request: unknown, _reply: unknown, done: (err?: Error | null) => void) => done()
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.get(
     "/api/v1/projects",
     {
@@ -61,7 +58,7 @@ const projectsRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   fastify.post<{ Body: CreateProjectInput }>(
     "/api/v1/admin/projects",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
       schema: {
         body: {
@@ -100,7 +97,7 @@ const projectsRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   }>(
     "/api/v1/admin/projects/:id",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
       schema: {
         params: {
@@ -140,7 +137,7 @@ const projectsRoutes: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   fastify.delete<{ Params: { id: string } }>(
     "/api/v1/admin/projects/:id",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
       schema: {
         params: {

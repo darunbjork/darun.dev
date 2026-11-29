@@ -17,11 +17,22 @@ const sign = (body: string, secret = SECRET) =>
 let app: FastifyInstance
 let previousSecret: string | undefined
 const handlePush = vi.spyOn(GithubWebhookService.prototype, "handlePush")
+// every request logger's info() calls, as [object, message]
+const infoLogs: unknown[][] = []
+const outcomeLines = () =>
+  infoLogs.filter((args) => args[1] === "github webhook handled").map((args) => (args[0] as { webhook: unknown }).webhook)
 
 beforeAll(async () => {
   previousSecret = env.GITHUB_WEBHOOK_SECRET
   env.GITHUB_WEBHOOK_SECRET = SECRET
   app = await buildApp()
+  app.addHook("onRequest", async (request) => {
+    const info = request.log.info.bind(request.log)
+    request.log.info = ((...args: unknown[]) => {
+      infoLogs.push(args)
+      return (info as (...a: unknown[]) => void)(...args)
+    }) as typeof request.log.info
+  })
   await app.ready()
 })
 
@@ -67,5 +78,34 @@ describe("POST /api/v1/github/webhook signature check", () => {
     const res = await post({ "x-hub-signature-256": sign(push) })
     expect(res.statusCode).toBe(202)
     expect(handlePush).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("webhook outcome log", () => {
+  it("logs exactly one outcome line per handled delivery, without the signature or secret", async () => {
+    infoLogs.length = 0
+    handlePush.mockResolvedValueOnce({ ingested: true, fullName: "darunbjork/darun.dev", unchanged: true })
+    const signature = sign(push)
+    await post({ "x-hub-signature-256": signature })
+
+    expect(outcomeLines()).toEqual([
+      { event: "push", repo: "darunbjork/darun.dev", branch: "main", action: "unchanged", reason: null },
+    ])
+    const logged = JSON.stringify(infoLogs)
+    expect(logged).not.toContain(signature.slice("sha256=".length))
+    expect(logged).not.toContain(SECRET)
+  })
+
+  it("logs an ignored push with its reason", async () => {
+    infoLogs.length = 0
+    handlePush.mockResolvedValueOnce({ ingested: false, reason: "not_default_branch" })
+    await post({ "x-hub-signature-256": sign(push) })
+    expect(outcomeLines()).toMatchObject([{ action: "ignored", reason: "not_default_branch" }])
+  })
+
+  it("logs no outcome line for a rejected signature", async () => {
+    infoLogs.length = 0
+    await post({ "x-hub-signature-256": "sha256=bad" })
+    expect(outcomeLines()).toEqual([])
   })
 })

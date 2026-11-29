@@ -2,24 +2,15 @@ import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { FeedbackService } from "./feedback.service.js"
 import { ok } from "../../utils/response.js"
 import { authGuard } from "../../middleware/auth.guard.js"
-import { env } from "../../env.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 
 const feedbackAdminRoutes: FastifyPluginAsync = async (
   fastify: FastifyInstance
 ) => {
   const service = new FeedbackService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (
-          _request: unknown,
-          _reply: unknown,
-          done: (err?: Error) => void
-        ) => {
-          done()
-        }
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.get<{
     Querystring: { status?: string; page?: string; pageSize?: string }
   }>(
@@ -61,7 +52,7 @@ const feedbackAdminRoutes: FastifyPluginAsync = async (
   }>(
     "/api/v1/admin/feedback/:id/approve",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       schema: {
         params: {
           type: "object",

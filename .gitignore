@@ -22,8 +22,7 @@ packages/api/src/generated/prisma/
 # Logs
 *.log
 
-# docs
-docscookies.txt
+# docs (docs/ itself is tracked for README screenshots; *.md below keeps notes local)
 day63-review.md
 
 # Prisma agent skills (AI tooling hints, not project code)

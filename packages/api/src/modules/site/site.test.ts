@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest"
+import { adminMutation } from "../../__tests__/helpers/admin-request.js"
 import { buildApp } from "../../app.js"
 import type { FastifyInstance } from "fastify"
 import jwt from "jsonwebtoken"
@@ -79,7 +80,7 @@ describe("PUT /api/v1/admin/site/content", () => {
     const saved = await app.inject({
       method: "PUT",
       url: "/api/v1/admin/site/content",
-      cookies: { token: adminToken },
+      ...(await adminMutation(app, adminToken)),
       payload,
     })
 
@@ -107,7 +108,7 @@ describe("PUT /api/v1/admin/site/content", () => {
     const response = await app.inject({
       method: "PUT",
       url: "/api/v1/admin/site/content",
-      cookies: { token: adminToken },
+      ...(await adminMutation(app, adminToken)),
       payload: { ...SITE_CONTENT_DEFAULTS, aboutParagraphs: ["   "] },
     })
 
@@ -118,7 +119,7 @@ describe("PUT /api/v1/admin/site/content", () => {
     const response = await app.inject({
       method: "PUT",
       url: "/api/v1/admin/site/content",
-      cookies: { token: adminToken },
+      ...(await adminMutation(app, adminToken)),
       payload: {
         ...SITE_CONTENT_DEFAULTS,
         aboutParagraphs: ["a", "b", "c", "d", "e"],

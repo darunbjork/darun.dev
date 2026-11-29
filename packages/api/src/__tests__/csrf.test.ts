@@ -1,14 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { FastifyInstance } from "fastify"
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join, relative } from "node:path"
 import jwt from "jsonwebtoken"
 import { buildApp } from "../app.js"
 import { env } from "../env.js"
-
-// ! Production mode must never call a real model on boot
-vi.mock("../utils/gemini-client.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../utils/gemini-client.js")>()),
-  probeLlmModels: vi.fn(async () => undefined),
-}))
 
 type Session = { cookie: string; token: string }
 
@@ -71,23 +67,18 @@ describe("CSRF protection as configured in buildApp", () => {
   })
 })
 
-describe("CSRF on a real admin mutation in production mode", () => {
+describe("CSRF on a real admin mutation (enforced in every environment, here NODE_ENV=test)", () => {
   let app: FastifyInstance
-  let previousNodeEnv: typeof env.NODE_ENV
   const admin = () =>
     `token=${jwt.sign({ adminId: "csrf-test-admin", email: "csrf@test.local" }, env.JWT_SECRET, { expiresIn: "5m" })}`
 
   beforeAll(async () => {
-    // ! admin routes attach csrfProtection only when NODE_ENV is production at register time
-    previousNodeEnv = env.NODE_ENV
-    env.NODE_ENV = "production"
     app = await buildApp()
     await app.ready()
   })
 
   afterAll(async () => {
     await app.close()
-    env.NODE_ENV = previousNodeEnv
   })
 
   const approve = (cookie: string, headers: Record<string, string> = {}) =>
@@ -112,5 +103,36 @@ describe("CSRF on a real admin mutation in production mode", () => {
     const res = await approve(`${admin()}; ${s.cookie}`, { "x-csrf-token": s.token })
     // past auth and CSRF; the handler then reports the made-up id as missing
     expect(res.statusCode).toBe(404)
+  })
+})
+
+describe("every admin mutation route uses adminMutationGuards", () => {
+  // ! static guard: a new admin POST/PUT/PATCH/DELETE without CSRF fails here
+  const modules = join(import.meta.dirname, "../modules")
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((n) => {
+      const p = join(dir, n)
+      return statSync(p).isDirectory() ? files(p) : p.endsWith(".routes.ts") ? [p] : []
+    })
+
+  it("finds the admin mutations and each one is guarded", () => {
+    const unguarded: string[] = []
+    let found = 0
+    for (const file of files(modules)) {
+      const src = readFileSync(file, "utf-8")
+      const route = /fastify\.(post|put|patch|delete)(?:<[^>]*>)?\(\s*"(\/api\/v1\/admin\/[^"]+)"/g
+      for (const m of src.matchAll(route)) {
+        if (m[2]!.startsWith("/api/v1/admin/auth/")) continue // login/logout etc. run before a session exists
+        found += 1
+        const options = src.slice(m.index! + m[0].length, m.index! + m[0].length + 300)
+        if (!/^\s*,\s*(\{\s*preHandler:\s*adminMutation\b|adminOnly\b)/.test(options)) {
+          unguarded.push(`${m[1]!.toUpperCase()} ${m[2]} (${relative(modules, file)})`)
+        }
+      }
+    }
+    expect(found).toBeGreaterThanOrEqual(15)
+    expect(unguarded).toEqual([])
+    // and the old production-only switch is gone everywhere
+    for (const file of files(modules)) expect(readFileSync(file, "utf-8"), file).not.toMatch(/csrfPreHandler/)
   })
 })

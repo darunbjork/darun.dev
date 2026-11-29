@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { authGuard } from "../../middleware/auth.guard.js"
+import { adminMutationGuards } from "../../middleware/admin-guards.js"
 import { ok } from "../../utils/response.js"
-import { env } from "../../env.js"
 import { JobWatcherService } from "./job-watcher.service.js"
 import type { AtsSource } from "../../generated/prisma/client.js"
 
@@ -12,17 +12,8 @@ const jobWatcherRoutes: FastifyPluginAsync = async (
 ) => {
   const service = new JobWatcherService(fastify)
 
-  const csrfPreHandler =
-    env.NODE_ENV === "production"
-      ? fastify.csrfProtection
-      : (
-          _request: unknown,
-          _reply: unknown,
-          done: (err?: Error | null) => void,
-        ) => {
-          done()
-        }
-
+  // ! every admin mutation: JWT auth, then CSRF — in all environments
+  const adminMutation = adminMutationGuards(fastify.csrfProtection)
   fastify.get(
     "/api/v1/admin/job-watchers",
     {
@@ -56,7 +47,7 @@ const jobWatcherRoutes: FastifyPluginAsync = async (
   }>(
     "/api/v1/admin/job-watchers",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
       schema: {
         body: {
@@ -86,7 +77,7 @@ const jobWatcherRoutes: FastifyPluginAsync = async (
   }>(
     "/api/v1/admin/job-watchers/:id",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       schema: {
         params: {
           type: "object",
@@ -112,7 +103,7 @@ const jobWatcherRoutes: FastifyPluginAsync = async (
   fastify.delete<{ Params: { id: string } }>(
     "/api/v1/admin/job-watchers/:id",
     {
-      preHandler: [authGuard, csrfPreHandler],
+      preHandler: adminMutation,
       schema: {
         params: {
           type: "object",

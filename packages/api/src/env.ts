@@ -19,6 +19,9 @@ const envSchema = z.object({
       /^rediss?:\/\//,
       "REDIS_URL must start with redis:// or rediss://"
     ),
+  // ! prepended to every Redis key; unset in production. Tests set a per-run
+  // ! "test:<run>:" prefix (vitest.config.ts) so leftover local keys never leak in.
+  REDIS_KEY_PREFIX: z.string().optional(),
 
   JWT_SECRET:     z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   JWT_EXPIRES_IN: z.string().default("7d"),
