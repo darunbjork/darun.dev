@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { planProjectCorrections, repoKey, type ProjectRow } from "./project-corrections.js"
+import { planProjectCorrections, repoKey, RETIRED_PROJECT_SLUGS, type ProjectRow } from "./project-corrections.js"
 
 function row(overrides: Partial<ProjectRow> & Pick<ProjectRow, "slug">): ProjectRow {
   return {
@@ -96,6 +96,47 @@ describe("planProjectCorrections", () => {
     const first = planProjectCorrections([research])
     const fixed: ProjectRow = { ...research, ...first.updates[0]!.data, description: "Agentic RAG, live." }
     const voxcript = row({ slug: "voxcript", repoUrl: "https://github.com/darunbjork/voxcript", liveUrl: "https://cdn.voxcript.app" })
-    expect(planProjectCorrections([fixed, voxcript])).toEqual({ updates: [], creates: [], warnings: [] })
+    expect(planProjectCorrections([fixed, voxcript])).toEqual({ updates: [], creates: [], warnings: [], retired: [] })
+  })
+})
+
+describe("retiring old project rows", () => {
+  const retired = ["filmwebbsida", "netflixapp", "my-portfolio-os", "portfolio-ui", "darun-dev-portfolio", "darunbjork"]
+
+  it("lists exactly the six retired slugs", () => {
+    expect([...RETIRED_PROJECT_SLUGS].sort()).toEqual([...retired].sort())
+  })
+
+  it("unpublishes a published retired row and only touches `published`", () => {
+    const plan = planProjectCorrections([
+      row({ slug: "netflixapp", repoUrl: "https://github.com/darunbjork/NetflixApp", published: true }),
+    ])
+    expect(plan.updates).toEqual([{ id: "id-netflixapp", slug: "netflixapp", data: { published: false } }])
+    expect(plan.creates.some((c) => c.slug === "netflixapp")).toBe(false)
+  })
+
+  it("leaves an already-unpublished retired row alone", () => {
+    const plan = planProjectCorrections([row({ slug: "filmwebbsida", published: false })])
+    expect(plan.updates.find((u) => u.slug === "filmwebbsida")).toBeUndefined()
+  })
+
+  it("reports every retired row found with whether it is published today", () => {
+    const plan = planProjectCorrections([
+      row({ slug: "portfolio-ui", published: true }),
+      row({ slug: "darunbjork", published: false }),
+      row({ slug: "voice-agent", published: true }),
+    ])
+    expect(plan.retired).toEqual([
+      { slug: "darunbjork", publishedNow: false },
+      { slug: "portfolio-ui", publishedNow: true },
+    ])
+  })
+
+  it("never unpublishes a row that is not retired, even with a similar slug", () => {
+    const plan = planProjectCorrections([
+      row({ slug: "darun-dev", repoUrl: "https://github.com/darunbjork/darun.dev", published: true }),
+      row({ slug: "netflixapp-2", published: true }),
+    ])
+    expect(plan.updates.filter((u) => u.data.published === false)).toEqual([])
   })
 })

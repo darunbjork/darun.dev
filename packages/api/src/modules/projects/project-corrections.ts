@@ -54,7 +54,20 @@ export type CorrectionPlan = {
   updates: ProjectUpdate[]
   creates: ProjectCreate[]
   warnings: string[]
+  /** every retired row found, with its published state before this plan runs */
+  retired: { slug: string; publishedNow: boolean }[]
 }
+
+// ! Old projects that are no longer part of the portfolio. Their rows are
+// ! unpublished (never deleted) so the site and the chatbot stop showing them.
+export const RETIRED_PROJECT_SLUGS: ReadonlySet<string> = new Set([
+  "filmwebbsida",
+  "netflixapp",
+  "my-portfolio-os",
+  "portfolio-ui",
+  "darun-dev-portfolio",
+  "darunbjork",
+])
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -142,8 +155,15 @@ export function planProjectCorrections(
       }
     }
 
+    if (RETIRED_PROJECT_SLUGS.has(row.slug) && row.published) data.published = false
+
     if (Object.keys(data).length > 0) updates.push({ id: row.id, slug: row.slug, data })
   }
+
+  const retired = rows
+    .filter((r) => RETIRED_PROJECT_SLUGS.has(r.slug))
+    .map((r) => ({ slug: r.slug, publishedNow: r.published }))
+    .sort((a, b) => a.slug.localeCompare(b.slug))
 
   const creates: ProjectCreate[] = []
   if (!voxcriptRow) {
@@ -164,5 +184,5 @@ export function planProjectCorrections(
     }
   }
 
-  return { updates, creates, warnings }
+  return { updates, creates, warnings, retired }
 }
