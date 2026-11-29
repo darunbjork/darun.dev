@@ -47,6 +47,14 @@ describe("parseTech validation", () => {
     ).toThrow(/url/)
   })
 
+  it("accepts slug aliases on a repo and rejects one that collides with another repo", () => {
+    const withAlias = { ...repos, "darun.dev": { ...repos["darun.dev"], aliases: ["darun-dev"] } }
+    expect(parseTech({ repos: withAlias, stack: {} }).repos["darun.dev"]?.aliases).toEqual(["darun-dev"])
+
+    const clash = { ...repos, "darun.dev": { ...repos["darun.dev"], aliases: ["Voice-Agent"] } }
+    expect(() => parseTech({ repos: clash, stack: {} })).toThrow(/aliases.*already names/)
+  })
+
   it("rejects a repo that is not in the repos registry", () => {
     expect(() =>
       tech({ backend: [{ name: "Fastify", provenBy: [code("unknown-repo", "Fastify API")] }] })

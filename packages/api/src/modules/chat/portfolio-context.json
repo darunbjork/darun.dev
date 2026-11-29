@@ -47,11 +47,17 @@
     },
     "darun.dev": {
       "url": "https://github.com/darunbjork/darun.dev",
-      "status": "shipped"
+      "status": "shipped",
+      "aliases": ["darun-dev"]
     },
     "cleannation": {
       "url": "https://github.com/darunbjork/cleannation",
       "status": "in progress"
+    },
+    "quickserve": {
+      "url": "https://github.com/darunbjork/quickserve",
+      "status": "in progress",
+      "aliases": ["quickserve-1"]
     }
   },
   "stack": {

@@ -11,6 +11,8 @@ const RepoSchema = z
   .object({
     url: z.string().url(),
     status: z.enum(["shipped", "in progress"]),
+    // ! DB project slugs that differ from the repo name; used by RAG ingest only
+    aliases: z.array(z.string().regex(/^[A-Za-z0-9._-]+$/)).optional(),
   })
   .strict()
 
@@ -51,10 +53,24 @@ const StackSchema = z.record(z.string(), z.array(TechnologySchema).min(1))
 const TechSchema = z
   .object({ repos: ReposSchema, stack: StackSchema })
   .superRefine(({ repos, stack }, ctx) => {
+    // ! a name or alias must point at exactly one repo, or ingest could match the wrong one
+    const owner = new Map(Object.keys(repos).map((name) => [name.toLowerCase(), name]))
     for (const [name, repo] of Object.entries(repos)) {
       if (repo.url !== `${GITHUB_OWNER_URL}${name}`) {
         ctx.addIssue({ code: "custom", path: ["repos", name, "url"], message: `url must be ${GITHUB_OWNER_URL}${name}` })
       }
+      ;(repo.aliases ?? []).forEach((alias, i) => {
+        const taken = owner.get(alias.toLowerCase())
+        if (taken !== undefined && taken !== name) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["repos", name, "aliases", i],
+            message: `"${alias}" already names ${taken}`,
+          })
+        } else {
+          owner.set(alias.toLowerCase(), name)
+        }
+      })
     }
     for (const [category, techs] of Object.entries(stack)) {
       techs.forEach((t, i) =>
