@@ -33,7 +33,6 @@ function sourceFiles(dir: string): string[] {
 describe("portfolio URL", () => {
   it("is https://darun-dev.pages.dev in the chat context", () => {
     expect(context.profile.portfolio).toBe("https://darun-dev.pages.dev")
-    expect(bySlug("darun-dev-portfolio")?.liveUrl).toBe("https://darun-dev.pages.dev")
   })
 
   it("never links https://darun.dev anywhere in api, web or shared source", () => {

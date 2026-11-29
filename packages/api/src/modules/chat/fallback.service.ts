@@ -295,13 +295,6 @@ export function getFallbackReply(
   }
 
   if (
-    includesAny(normalized, ["darun.dev", "this site", "this portfolio", "portfolio platform"])
-  ) {
-    const reply = projectReply(context, "darun-dev-portfolio")
-    if (reply) return fallbackOutput(reply)
-  }
-
-  if (
     includesAny(normalized, [
       "working on",
       "working right now",

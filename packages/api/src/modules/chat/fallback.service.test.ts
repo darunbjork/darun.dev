@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { describe, it, expect } from "vitest"
 import { getFallbackReply } from "./fallback.service.js"
 
@@ -78,5 +81,28 @@ describe("current-work fallback (site copy)", () => {
     expect(out?.reply).toContain("Darun Mustafa")
     expect(out?.reply).toContain("Backend & AI engineer")
     expect(out?.reply).toContain("Cached answer")
+  })
+})
+
+describe("retired darun-dev-portfolio project", () => {
+  const shipped = JSON.parse(
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), "portfolio-context.json"), "utf-8")
+  ) as Parameters<typeof getFallbackReply>[1] & { projects: { slug: string; title: string }[] }
+
+  it("is no longer in the static project list", () => {
+    expect(shipped.projects.map((p) => p.slug)).not.toContain("darun-dev-portfolio")
+    expect(JSON.stringify(shipped)).not.toContain("darun.dev Portfolio Platform")
+  })
+
+  it("is not served by the fallback for questions about this site", () => {
+    for (const q of ["Tell me about darun.dev", "How was this site built?", "What is this portfolio platform?"]) {
+      const reply = getFallbackReply(q, shipped)?.reply ?? ""
+      expect(reply, q).not.toContain("darun.dev Portfolio Platform")
+    }
+  })
+
+  it("is not referenced by the fallback code", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fallback.service.ts"), "utf-8")
+    expect(source).not.toContain("darun-dev-portfolio")
   })
 })

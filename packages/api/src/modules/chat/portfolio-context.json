@@ -1119,32 +1119,6 @@
       "liveUrl": "https://voice-agent-nine-self.vercel.app"
     },
     {
-      "slug": "darun-dev-portfolio",
-      "title": "darun.dev Portfolio Platform",
-      "description": "Production portfolio with Fastify backend, Prisma, Redis cache, admin auth, visitor analytics, feedback system, and Gemini-powered hybrid RAG chat grounded in the CV and project docs.",
-      "techStack": [
-        "Fastify 5",
-        "Prisma",
-        "PostgreSQL",
-        "Redis",
-        "Gemini",
-        "React",
-        "TypeScript",
-        "Tailwind CSS",
-        "Turborepo",
-        "Cloudflare Pages"
-      ],
-      "highlights": [
-        "Hybrid RAG chat grounded in the CV and project docs, with self-maintaining embeddings driven by GitHub webhooks",
-        "pnpm + Turborepo monorepo with shared types package",
-        "Argon2id password hashing + HttpOnly JWT + CSRF double-submit protection",
-        "Structured Gemini chat with Zod-validated JSON output",
-        "ATS source aggregation (Greenhouse, Lever, Ashby, Adzuna) with AI-scored matching"
-      ],
-      "repoUrl": "https://github.com/darunbjork/darun.dev",
-      "liveUrl": "https://darun-dev.pages.dev"
-    },
-    {
       "slug": "cleannation",
       "title": "CleanNation",
       "description": "Event-driven microservices platform — seven independent services, each with its own database.",
