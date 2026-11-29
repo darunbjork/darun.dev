@@ -40,14 +40,11 @@ const githubWebhookRoutes: FastifyPluginAsync = async (
       }
 
       const webhooks = new Webhooks({ secret })
-      let valid = false
-      try {
-        // ! @octokit/webhooks v13: verify is async. v12 and older: sync — drop the await.
-        valid = await webhooks.verify(rawBody, signature)
-      } catch (err) {
+      // ! verify resolves true only for a matching HMAC; a throw (bad input) counts as invalid
+      const valid = await webhooks.verify(rawBody, signature).catch((err: unknown) => {
         request.log.warn({ err }, "webhook verify threw")
-        valid = false
-      }
+        return false
+      })
 
       if (!valid) {
         request.log.warn({

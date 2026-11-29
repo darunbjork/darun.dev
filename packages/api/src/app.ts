@@ -89,8 +89,6 @@ export async function buildApp(): Promise<FastifyInstance> {
   })
 
   await fastify.register(fastifyCsrf, {
-    // @ts-ignore - secret is required but not in types for this version
-    secret: env.JWT_SECRET,
     cookieOpts: {
       signed: true,
       httpOnly: false,

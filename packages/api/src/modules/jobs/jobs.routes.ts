@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import { authGuard } from "../../middleware/auth.guard.js"
-import { ok } from "../../utils/response.js"
 import { createJobsService } from "./jobs.service.js"
 import { EUROPEAN_ADZUNA_COUNTRIES } from "./jobs.client.js"
 import type { JobSource } from "./jobs.types.js"
