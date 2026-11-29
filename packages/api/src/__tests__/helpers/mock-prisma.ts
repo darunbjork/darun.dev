@@ -2,7 +2,7 @@ import { vi, type Mock } from "vitest"
 import type { PrismaClient } from "../../generated/prisma/client.js"
 
 type DeepMocked<T> = {
-  [P in keyof T]: T[P] extends Function
+  [P in keyof T]: T[P] extends (...args: never[]) => unknown
     ? Mock
     : T[P] extends object
       ? DeepMocked<T[P]>

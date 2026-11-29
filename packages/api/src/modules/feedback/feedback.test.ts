@@ -6,6 +6,7 @@ import { CacheKey } from "../../utils/cache.js"
 let app: FastifyInstance
 let visitorId: string
 let projectSlug: string
+let projectId: string
 
 beforeAll(async () => {
   app = await buildApp()
@@ -25,6 +26,7 @@ beforeAll(async () => {
       techStack: [],
     },
   })
+  projectId = project.id
 
   const visitorRes = await app.inject({
     method: "POST",
@@ -67,6 +69,12 @@ describe("POST /api/v1/projects/:slug/feedback", () => {
 
     expect(response.statusCode).toBe(201)
     expect(response.json<{ success: boolean }>().success).toBe(true)
+
+    // the stored row is linked to the project, held for moderation, and counted
+    const stored = await app.prisma.feedback.findFirst({ where: { visitorId, projectSlug } })
+    expect(stored).toMatchObject({ projectId, rating: 5, like: true, approved: false })
+    const counts = await app.prisma.project.findUnique({ where: { id: projectId } })
+    expect(counts).toMatchObject({ likeCount: 1, dislikeCount: 0, averageRating: 5 })
   })
 
   it("rejects comment shorter than 10 characters", async () => {
