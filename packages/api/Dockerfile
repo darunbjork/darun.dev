@@ -23,12 +23,14 @@ RUN pnpm --filter=@darun/api build
 RUN mkdir -p packages/api/dist/modules/chat \
   && cp packages/api/src/modules/chat/portfolio-context.json packages/api/dist/modules/chat/portfolio-context.json 2>/dev/null || true
 
-RUN pnpm --filter=@darun/api deploy --prod /app/deploy
-
-RUN cp -R packages/api/dist /app/deploy/dist \
-  && mkdir -p /app/deploy/prisma \
-  && cp -R packages/api/prisma /app/deploy/prisma \
-  && cp packages/api/prisma.config.ts /app/deploy/prisma.config.ts 2>/dev/null || true
+# ! deploy copies the whole package (dist, prisma/migrations, prisma.config.ts,
+# ! src/release, scripts/release.sh) plus prod dependencies, including the prisma CLI
+# ! used by the release_command. No extra copies: they nested as dist/dist, prisma/prisma.
+RUN pnpm --filter=@darun/api deploy --prod /app/deploy \
+  && test -f /app/deploy/dist/release/release.js \
+  && test -x /app/deploy/node_modules/.bin/prisma \
+  && test -d /app/deploy/prisma/migrations \
+  && test -f /app/deploy/scripts/release.sh
 
 FROM node:22-alpine
 

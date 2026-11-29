@@ -4,6 +4,11 @@ primary_region = "arn"
 [build]
   dockerfile = "packages/api/Dockerfile"
 
+# Runs once per deploy in a release machine before the new version starts;
+# a non-zero exit aborts the deploy. Needs the MIGRATION_DATABASE_URL secret.
+[deploy]
+  release_command = "sh scripts/release.sh"
+
 [env]
   NODE_ENV = "production"
   PORT = "8080"
